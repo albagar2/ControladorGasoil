@@ -14,7 +14,7 @@ export const startKeepAlive = () => {
         url = `https://${process.env.RAILWAY_STATIC_URL}`;
     }
     if (!url) {
-        url = 'https://familydrive.onrender.com';
+        url = 'https://familydrive-backend.onrender.com';
     }
     const statusUrl = `${url}/api/status`;
 

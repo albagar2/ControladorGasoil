@@ -13,7 +13,8 @@ export const register = async (req: Request, res: Response) => {
         return res.status(201).json(result);
     } catch (error: any) {
         console.error('[AuthController] Registration error:', error.message || error);
-        return res.status(400).json({ 
+        const statusCode = error?.statusCode || 400;
+        return res.status(statusCode).json({ 
             message: error.message || 'Error desconocido durante el registro',
             error: process.env.NODE_ENV === 'development' ? error : undefined
         });
@@ -28,6 +29,7 @@ export const login = async (req: Request, res: Response) => {
         return res.json(result);
     } catch (error: any) {
         console.error('[AuthController] Login error:', error.message || error);
-        return res.status(401).json({ message: error.message || 'Credenciales inválidas' });
+        const statusCode = error?.statusCode || 500;
+        return res.status(statusCode).json({ message: error.message || 'Error al iniciar sesión' });
     }
 };

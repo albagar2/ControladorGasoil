@@ -4,6 +4,7 @@ import { Family } from '../entities/Family';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { CustomError } from '../middleware/error.middleware';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'secretKey';
 
@@ -33,7 +34,7 @@ async function ensureDbConnected(): Promise<void> {
         } catch (err) {
             console.error('[AuthService] DataSource connection failed:', err);
             initializationPromise = null;
-            throw new Error('El servidor no puede conectar con la base de datos. Contacta al administrador.');
+            throw new CustomError(503, 'El servidor no puede conectar con la base de datos. Contacta al administrador.');
         }
     })();
 
@@ -131,11 +132,11 @@ export class AuthService {
             relations: ['licenses']
         });
 
-        if (!driver) throw new Error('Invalid credentials');
-        if (!driver.password) throw new Error('Invalid credentials (no password set)');
+        if (!driver) throw new CustomError(401, 'Invalid credentials');
+        if (!driver.password) throw new CustomError(401, 'Invalid credentials (no password set)');
 
         const isMatch = await bcrypt.compare(password, driver.password);
-        if (!isMatch) throw new Error('Invalid credentials');
+        if (!isMatch) throw new CustomError(401, 'Invalid credentials');
 
         const token = jwt.sign(
             { id: driver.id, role: driver.role },
