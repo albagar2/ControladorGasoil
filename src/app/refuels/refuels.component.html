@@ -151,8 +151,7 @@
         </div>
     </div>
     <div modal-footer>
-        <button class="btn-secondary" (click)="closeModal()">Cancelar</button>
-        <button class="btn-primary" (click)="saveRefuel()">{{ isEditing ? 'Guardar Cambios' : 'Registrar Repostaje'
-            }}</button>
+        <button class="btn-secondary" (click)="closeModal()" [disabled]="isSaving">Cancelar</button>
+        <button class="btn-primary" (click)="saveRefuel()" [disabled]="isSaving">{{ isSaving ? 'Guardando...' : (isEditing ? 'Guardar Cambios' : 'Registrar Repostaje') }}</button>
     </div>
 </app-modal>

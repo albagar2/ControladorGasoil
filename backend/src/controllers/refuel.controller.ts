@@ -21,18 +21,25 @@ export const createRefuel = asyncHandler(async (req: Request, res: Response) => 
 
 export const updateRefuel = asyncHandler(async (req: Request, res: Response) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
+        if (Number.isNaN(id) || id <= 0) {
+            return res.status(400).json({ message: 'Invalid refuel id' });
+        }
         // @ts-ignore
         const updatedRefuel = await RefuelService.update(id, req.body, req.file, req.user);
         res.json(updatedRefuel);
     } catch (error: any) {
-        res.status(error.message === 'Forbidden' ? 403 : 400).json({ message: error.message });
+        const status = error.message === 'Forbidden' ? 403 : (error.message === 'Refuel not found' ? 404 : 400);
+        res.status(status).json({ message: error.message });
     }
 });
 
 export const deleteRefuel = asyncHandler(async (req: Request, res: Response) => {
     try {
-        const id = parseInt(req.params.id);
+        const id = parseInt(req.params.id, 10);
+        if (Number.isNaN(id) || id <= 0) {
+            return res.status(400).json({ message: 'Invalid refuel id' });
+        }
         // @ts-ignore
         await RefuelService.delete(id, req.user);
         res.json({ message: 'Refuel deleted successfully' });

@@ -28,7 +28,7 @@ export class RefuelService {
 
     static async create(data: any, file?: any, user?: any) {
         const { role, familyId } = user;
-        const sanitizedData = this.sanitize(data);
+        const sanitizedData = this.sanitize(data, true);
 
         const vehicle = await this.vehicleRepository.findOneBy({ id: sanitizedData.vehiculoId });
         if (!vehicle) {
@@ -94,17 +94,53 @@ export class RefuelService {
             throw new Error("Forbidden");
         }
 
-        const sanitizedData = this.sanitize(data);
+        const sanitizedData = this.sanitize(data, false);
+
+        // If changing vehicle, validate the target vehicle exists and is accessible
+        let targetVehicle = refuel.vehiculo;
+        if (sanitizedData.vehiculoId && sanitizedData.vehiculoId !== refuel.vehiculoId) {
+            const newVehicle = await this.vehicleRepository.findOneBy({ id: sanitizedData.vehiculoId });
+            if (!newVehicle) {
+                if (file) fs.unlinkSync(file.path);
+                throw new Error("Vehicle not found");
+            }
+            if (role !== 'admin' && newVehicle.familyId !== familyId) {
+                if (file) fs.unlinkSync(file.path);
+                throw new Error("Forbidden");
+            }
+            targetVehicle = newVehicle;
+        }
 
         // Handle File Upload
         if (file) {
-            const publicUrl = await DriveService.uploadTicket(file.path, refuel.vehiculo);
+            const publicUrl = await DriveService.uploadTicket(file.path, targetVehicle);
             sanitizedData.ticketImageUrl = publicUrl || `uploads/${file.filename}`;
         }
 
-        this.refuelRepository.merge(refuel, sanitizedData);
-        const savedRefuel = await this.refuelRepository.save(refuel);
-        if (Array.isArray(savedRefuel)) throw new Error("Unexpected array return from save");
+        // Build explicit column payload and use SQL UPDATE so TypeORM can never insert a duplicate row
+        const updatePayload: Partial<Refuel> = {};
+        const allowedFields: (keyof Refuel)[] = [
+            'fecha', 'kilometraje', 'litros', 'precioPorLitro', 'costeTotal',
+            'proveedor', 'tipoCombustible', 'vehiculoId', 'conductorId', 'ticketImageUrl'
+        ];
+        for (const field of allowedFields) {
+            if (sanitizedData[field] !== undefined) {
+                (updatePayload as any)[field] = sanitizedData[field];
+            }
+        }
+
+        if (Object.keys(updatePayload).length > 0) {
+            await this.refuelRepository.update({ id }, updatePayload);
+        }
+
+        const savedRefuel = await this.refuelRepository.findOne({
+            where: { id },
+            relations: ["vehiculo", "conductor"]
+        });
+
+        if (!savedRefuel) {
+            throw new Error("Refuel not found");
+        }
 
         // Update Vehicle Mileage
         const activeVehicle = await this.vehicleRepository.findOneBy({ id: savedRefuel.vehiculoId });
@@ -116,10 +152,7 @@ export class RefuelService {
         // Alerts
         alertService.checkAndSendAlerts(savedRefuel.vehiculoId).catch(console.error);
 
-        return await this.refuelRepository.findOne({
-            where: { id: savedRefuel.id },
-            relations: ["vehiculo", "conductor"]
-        });
+        return savedRefuel;
     }
 
     static async delete(id: number, user?: any) {
@@ -139,32 +172,59 @@ export class RefuelService {
         return true;
     }
 
-    private static sanitize(data: any) {
+    private static sanitize(data: any, isCreate: boolean = false) {
         const sanitized = { ...data };
 
-        // Remove nested objects that shouldn't be saved as columns
+        // Remove primary key, timestamps and nested objects that shouldn't be merged/saved
+        delete sanitized.id;
         delete sanitized.vehiculo;
         delete sanitized.conductor;
         delete sanitized.ticket; // Remove the file field itself if sent as a normal body field
+        delete sanitized.fechaCreacion;
+        delete sanitized.fechaActualizacion;
+        delete sanitized.created_at;
+        delete sanitized.updated_at;
 
-        if (sanitized.vehiculoId) sanitized.vehiculoId = parseInt(sanitized.vehiculoId.toString());
-        if (sanitized.kilometraje) sanitized.kilometraje = parseInt(sanitized.kilometraje.toString());
-        if (sanitized.litros) sanitized.litros = parseFloat(sanitized.litros.toString());
-        if (sanitized.precioPorLitro) sanitized.precioPorLitro = parseFloat(sanitized.precioPorLitro.toString());
-        if (sanitized.costeTotal) sanitized.costeTotal = parseFloat(sanitized.costeTotal.toString());
+        if (sanitized.vehiculoId !== undefined && sanitized.vehiculoId !== '') {
+            sanitized.vehiculoId = parseInt(sanitized.vehiculoId.toString(), 10);
+        } else {
+            delete sanitized.vehiculoId;
+        }
+        if (sanitized.kilometraje !== undefined && sanitized.kilometraje !== '') {
+            sanitized.kilometraje = parseInt(sanitized.kilometraje.toString(), 10);
+        } else {
+            delete sanitized.kilometraje;
+        }
+        if (sanitized.litros !== undefined && sanitized.litros !== '') {
+            sanitized.litros = parseFloat(sanitized.litros.toString());
+        } else {
+            delete sanitized.litros;
+        }
+        if (sanitized.precioPorLitro !== undefined && sanitized.precioPorLitro !== '') {
+            sanitized.precioPorLitro = parseFloat(sanitized.precioPorLitro.toString());
+        } else {
+            delete sanitized.precioPorLitro;
+        }
+        if (sanitized.costeTotal !== undefined && sanitized.costeTotal !== '') {
+            sanitized.costeTotal = parseFloat(sanitized.costeTotal.toString());
+        } else {
+            delete sanitized.costeTotal;
+        }
 
         if (sanitized.conductorId !== undefined) {
             if (sanitized.conductorId === null || sanitized.conductorId === 'null' || sanitized.conductorId === 0 || sanitized.conductorId === '0' || sanitized.conductorId === '') {
                 sanitized.conductorId = null;
             } else {
-                sanitized.conductorId = parseInt(sanitized.conductorId.toString());
+                sanitized.conductorId = parseInt(sanitized.conductorId.toString(), 10);
             }
         }
 
         if (typeof sanitized.fecha === 'string' && sanitized.fecha.trim() !== '') {
             sanitized.fecha = new Date(sanitized.fecha);
-        } else if (!sanitized.fecha) {
+        } else if (isCreate && !sanitized.fecha) {
             sanitized.fecha = new Date();
+        } else if (!sanitized.fecha) {
+            delete sanitized.fecha;
         }
 
         return sanitized;

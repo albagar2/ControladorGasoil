@@ -26,6 +26,8 @@ export class RefuelsComponent {
 
     showModal = false;
     isEditing = false;
+    isSaving = false;
+    editingRefuelId: number | null = null;
     currentRefuel: Refuel = this.getEmptyRefuel();
     ticketFile: File | null = null;
 
@@ -39,6 +41,8 @@ export class RefuelsComponent {
 
     openAddModal() {
         this.isEditing = false;
+        this.isSaving = false;
+        this.editingRefuelId = null;
         this.currentRefuel = this.getEmptyRefuel();
         this.currentRefuel.fecha = new Date();
         this.ticketFile = null;
@@ -47,20 +51,55 @@ export class RefuelsComponent {
 
     openEditModal(refuel: Refuel) {
         this.isEditing = true;
-        this.currentRefuel = { ...refuel };
+        this.isSaving = false;
+        this.editingRefuelId = refuel.id ?? null;
+        this.currentRefuel = {
+            ...refuel,
+            vehiculoId: refuel.vehiculoId ?? refuel.vehiculo?.id ?? 0,
+            conductorId: refuel.conductorId ?? refuel.conductor?.id
+        };
         this.ticketFile = null;
         this.showModal = true;
     }
 
     closeModal() {
         this.showModal = false;
+        this.isEditing = false;
+        this.isSaving = false;
+        this.editingRefuelId = null;
+        this.currentRefuel = this.getEmptyRefuel();
+        this.ticketFile = null;
+        this.cdr.markForCheck();
     }
 
     onFileSelected(event: any) {
         this.ticketFile = event.target.files[0];
     }
 
+    private buildPayload(): any {
+        const r = this.currentRefuel;
+        const payload: any = {
+            fecha: r.fecha,
+            vehiculoId: r.vehiculoId,
+            kilometraje: r.kilometraje,
+            litros: r.litros,
+            precioPorLitro: r.precioPorLitro,
+            costeTotal: r.costeTotal,
+            proveedor: r.proveedor ?? '',
+            tipoCombustible: r.tipoCombustible ?? ''
+        };
+        if (r.conductorId !== undefined && r.conductorId !== null) {
+            payload.conductorId = r.conductorId;
+        }
+        if (this.ticketFile) {
+            payload.ticket = this.ticketFile;
+        }
+        return payload;
+    }
+
     saveRefuel() {
+        if (this.isSaving) return;
+
         if (this.currentRefuel.litros && this.currentRefuel.precioPorLitro) {
             this.currentRefuel.costeTotal = this.currentRefuel.litros * this.currentRefuel.precioPorLitro;
         }
@@ -71,13 +110,11 @@ export class RefuelsComponent {
             return;
         }
 
-        if (this.isEditing && this.currentRefuel.id) {
-            const data = { ...this.currentRefuel };
-            if (this.ticketFile) {
-                (data as any).ticket = this.ticketFile;
-            }
+        const payload = this.buildPayload();
+        this.isSaving = true;
 
-            this.refuelService.updateRefuel(this.currentRefuel.id, data).subscribe({
+        if (this.isEditing && this.editingRefuelId !== null) {
+            this.refuelService.updateRefuel(this.editingRefuelId, payload).subscribe({
                 next: () => {
                     this.toastService.success('Repostaje actualizado correctamente');
                     this.dataService.loadAllData();
@@ -86,16 +123,12 @@ export class RefuelsComponent {
                 error: (err) => {
                     console.error('Error updating refuel', err);
                     this.toastService.error('Error al actualizar el repostaje.');
+                    this.isSaving = false;
+                    this.cdr.markForCheck();
                 }
             });
         } else {
-            // Include ticket file in the data
-            const data = { ...this.currentRefuel };
-            if (this.ticketFile) {
-                (data as any).ticket = this.ticketFile;
-            }
-
-            this.refuelService.createRefuel(data).subscribe({
+            this.refuelService.createRefuel(payload).subscribe({
                 next: (res: any) => {
                     if (res.maintenanceAlert) {
                         this.toastService.warning('¡Repostaje registrado! Se recomienda mantenimiento pronto.');
@@ -108,6 +141,8 @@ export class RefuelsComponent {
                 error: (err) => {
                     console.error('Error creating refuel', err);
                     this.toastService.error('Error al guardar el repostaje.');
+                    this.isSaving = false;
+                    this.cdr.markForCheck();
                 }
             });
         }
