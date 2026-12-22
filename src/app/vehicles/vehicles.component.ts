@@ -24,36 +24,52 @@ export class VehiclesComponent {
 
   showModal = false;
   isEditing = false;
+  isSaving = false;
   currentVehicle: Vehicle = this.getEmptyVehicle();
 
   private toastService = inject(ToastService);
 
   openAddModal() {
     this.isEditing = false;
+    this.isSaving = false;
     this.currentVehicle = this.getEmptyVehicle();
     this.showModal = true;
   }
 
   openEditModal(vehicle: Vehicle) {
     this.isEditing = true;
+    this.isSaving = false;
     this.currentVehicle = { ...vehicle };
     this.showModal = true;
   }
 
   closeModal() {
     this.showModal = false;
+    this.isSaving = false;
+    this.cdr.markForCheck();
   }
 
   saveVehicle() {
+    if (this.isSaving) return;
+
     const error = this.validateVehicle();
     if (error) {
       this.toastService.warning(error);
       return;
     }
 
+    const payload: any = {
+      ...this.currentVehicle,
+      combustible: this.currentVehicle.combustible || null,
+      distintivo: this.currentVehicle.distintivo || null,
+      seguro_cobertura: this.currentVehicle.seguro_cobertura || null,
+      itv_estado: this.currentVehicle.itv_estado || null
+    };
+
+    this.isSaving = true;
     const obs = (this.isEditing && this.currentVehicle.id)
-      ? this.vehicleService.updateVehicle(this.currentVehicle.id, this.currentVehicle)
-      : this.vehicleService.createVehicle(this.currentVehicle);
+      ? this.vehicleService.updateVehicle(this.currentVehicle.id, payload)
+      : this.vehicleService.createVehicle(payload);
 
     obs.subscribe({
       next: () => {
@@ -63,7 +79,10 @@ export class VehiclesComponent {
       },
       error: (err) => {
         console.error('Error saving vehicle', err);
-        this.toastService.error('Error al guardar el vehículo. Verifica los datos.');
+        const msg = err?.error?.message;
+        this.toastService.error(msg || 'Error al guardar el vehículo. Verifica los datos.');
+        this.isSaving = false;
+        this.cdr.markForCheck();
       }
     });
   }
@@ -102,10 +121,10 @@ export class VehiclesComponent {
 
   private getEmptyVehicle(): Vehicle {
     return {
-      matricula: '', modelo: '', combustible: '', distintivo: '',
+      matricula: '', modelo: '', combustible: 'Diesel', distintivo: 'C',
       seguro_compania: '', seguro_numero_poliza: '',
       seguro_fecha_vencimiento: new Date(), seguro_cobertura: '',
-      itv_estado: '', itv_fecha_caducidad: new Date(),
+      itv_estado: 'Pendiente', itv_fecha_caducidad: new Date(),
       itv_kilometraje: 0, anioMatriculacion: new Date().getFullYear(),
       propietarioId: 0, kilometrajeActual: 0
     };

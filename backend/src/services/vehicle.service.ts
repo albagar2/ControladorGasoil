@@ -39,11 +39,12 @@ export class VehicleService {
     static async create(data: any, user: any) {
         const { userId } = user;
         const driver = await this.driverRepository.findOneBy({ id: userId });
-        const sanitizedData = this.sanitize(data);
+        const sanitizedData = this.sanitize(data, true);
 
         if (sanitizedData.matricula) {
+            sanitizedData.matricula = sanitizedData.matricula.toUpperCase().trim();
             const existing = await this.vehicleRepository.findOneBy({
-                matricula: sanitizedData.matricula.toUpperCase().trim()
+                matricula: sanitizedData.matricula
             });
             if (existing) {
                 throw new Error(`La matrícula ${sanitizedData.matricula} ya está registrada.`);
@@ -73,7 +74,10 @@ export class VehicleService {
             throw new Error("Forbidden: Access denied");
         }
 
-        const sanitizedData = this.sanitize(data);
+        const sanitizedData = this.sanitize(data, false);
+        if (sanitizedData.matricula) {
+            sanitizedData.matricula = sanitizedData.matricula.toUpperCase().trim();
+        }
         this.vehicleRepository.merge(vehicle, sanitizedData);
         const savedVehicle = await this.vehicleRepository.save(vehicle) as any as Vehicle;
 
@@ -96,17 +100,60 @@ export class VehicleService {
         return true;
     }
 
-    private static sanitize(data: any) {
+    private static sanitize(data: any, isCreate: boolean = false) {
         const sanitized = { ...data };
+        delete sanitized.id;
         delete sanitized.propietario;
         delete sanitized.family;
+        delete sanitized.fechaCreacion;
+        delete sanitized.fechaActualizacion;
+        delete sanitized.created_at;
+        delete sanitized.updated_at;
 
-        if (sanitized.propietarioId) sanitized.propietarioId = parseInt(sanitized.propietarioId.toString());
-        if (sanitized.kilometrajeActual) sanitized.kilometrajeActual = parseInt(sanitized.kilometrajeActual.toString());
+        // PostgreSQL rejects empty strings ("") for enum columns
+        const enumFields = ['combustible', 'distintivo', 'seguro_cobertura', 'itv_estado'];
+        for (const field of enumFields) {
+            if (typeof sanitized[field] === 'string' && sanitized[field].trim() === '') {
+                if (isCreate) {
+                    delete sanitized[field];
+                } else {
+                    sanitized[field] = null;
+                }
+            }
+        }
 
-        if (sanitized.itv_fecha_caducidad) sanitized.itv_fecha_caducidad = new Date(sanitized.itv_fecha_caducidad);
-        if (sanitized.seguro_fecha_vencimiento) sanitized.seguro_fecha_vencimiento = new Date(sanitized.seguro_fecha_vencimiento);
-        if (sanitized.seguro_precio) sanitized.seguro_precio = parseFloat(sanitized.seguro_precio.toString());
+        if (sanitized.propietarioId !== undefined && sanitized.propietarioId !== null && sanitized.propietarioId !== '') {
+            sanitized.propietarioId = parseInt(sanitized.propietarioId.toString(), 10);
+        } else {
+            delete sanitized.propietarioId;
+        }
+        if (sanitized.kilometrajeActual !== undefined && sanitized.kilometrajeActual !== null && sanitized.kilometrajeActual !== '') {
+            sanitized.kilometrajeActual = parseInt(sanitized.kilometrajeActual.toString(), 10);
+        }
+        if (sanitized.anioMatriculacion !== undefined && sanitized.anioMatriculacion !== null && sanitized.anioMatriculacion !== '') {
+            sanitized.anioMatriculacion = parseInt(sanitized.anioMatriculacion.toString(), 10);
+        }
+        if (sanitized.itv_kilometraje !== undefined && sanitized.itv_kilometraje !== null && sanitized.itv_kilometraje !== '') {
+            sanitized.itv_kilometraje = parseInt(sanitized.itv_kilometraje.toString(), 10);
+        }
+
+        if (sanitized.itv_fecha_caducidad === '') {
+            sanitized.itv_fecha_caducidad = null;
+        } else if (sanitized.itv_fecha_caducidad) {
+            sanitized.itv_fecha_caducidad = new Date(sanitized.itv_fecha_caducidad);
+        }
+
+        if (sanitized.seguro_fecha_vencimiento === '') {
+            sanitized.seguro_fecha_vencimiento = null;
+        } else if (sanitized.seguro_fecha_vencimiento) {
+            sanitized.seguro_fecha_vencimiento = new Date(sanitized.seguro_fecha_vencimiento);
+        }
+
+        if (sanitized.seguro_precio === '' || sanitized.seguro_precio === null) {
+            sanitized.seguro_precio = null;
+        } else if (sanitized.seguro_precio !== undefined) {
+            sanitized.seguro_precio = parseFloat(sanitized.seguro_precio.toString());
+        }
 
         return sanitized;
     }

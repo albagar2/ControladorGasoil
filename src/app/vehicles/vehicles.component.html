@@ -144,7 +144,7 @@
     </div>
   </div>
   <div modal-footer>
-    <button class="btn-secondary" (click)="closeModal()">Cancelar</button>
-    <button class="btn-primary" (click)="saveVehicle()">Guardar Vehículo</button>
+    <button class="btn-secondary" (click)="closeModal()" [disabled]="isSaving">Cancelar</button>
+    <button class="btn-primary" (click)="saveVehicle()" [disabled]="isSaving">{{ isSaving ? 'Guardando...' : 'Guardar Vehículo' }}</button>
   </div>
 </app-modal>
