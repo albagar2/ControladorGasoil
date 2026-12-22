@@ -53,13 +53,33 @@ export class AuthService {
     logout() {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        localStorage.removeItem('currentUser');
     }
 
     getToken(): string | null {
         return localStorage.getItem('token');
     }
 
+    hasValidToken(): boolean {
+        const token = this.getToken();
+        if (!token) return false;
+
+        const parts = token.split('.');
+        if (parts.length !== 3) return false;
+
+        try {
+            const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+            const payload = JSON.parse(atob(padded));
+
+            if (typeof payload.exp !== 'number') return false;
+            return payload.exp * 1000 > Date.now();
+        } catch {
+            return false;
+        }
+    }
+
     isAuthenticated(): boolean {
-        return !!this.getToken();
+        return this.hasValidToken();
     }
 }

@@ -28,8 +28,11 @@ export class LoginComponent implements OnInit {
     constructor() { }
 
     ngOnInit() {
-        if (localStorage.getItem('token')) {
+        const user = localStorage.getItem('currentUser') || localStorage.getItem('user');
+        if (this.authService.hasValidToken() && user) {
             this.router.navigate(['/dashboard']);
+        } else if (localStorage.getItem('token')) {
+            this.authService.logout();
         }
     }
 
